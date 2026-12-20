@@ -3,8 +3,8 @@ from collections import defaultdict
 from urllib.parse import parse_qs
 
 from history import Acceptances, AdvisoryHistory, DeploymentHistory, ExposureHistory, build_transitions
-from requirements import range_keys, via_packages, within
-from summary import Segment, Summary
+from requirements import covers, range_keys, via_packages
+from summary import Summary, exposure_segments, fix_period
 from validation import APIError, ID, invalid, matches, package_key
 from versions import ECOSYSTEMS, version_key
 
@@ -15,16 +15,6 @@ def conflict(code, message):
 
 def not_found():
     raise APIError(404, "not_found", "Resource not found")
-
-
-def fix_period(severity):
-    if severity >= 90:
-        return 7
-    if severity >= 70:
-        return 30
-    if severity >= 40:
-        return 90
-    return 180
 
 
 ROUTES = [
@@ -111,16 +101,12 @@ class State:
         elif action in ("exploited", "amendment", "withdrawal", "read_advisory") and target not in self.advisories:
             not_found()
 
-    @staticmethod
-    def affected(version, ranges):
-        return any(within(version, start, end) for start, end in ranges)
-
     def update_advisory(self, advisory, first=False):
         aid = advisory["advisory_id"]
         package = package_key(advisory)
         ecosystem = package[0]
         withdrawn = advisory["withdrawn_day"]
-        ranges = [] if withdrawn is not None else [range_keys(ecosystem, item) for item in advisory["ranges"]]
+        ranges = () if withdrawn is not None else tuple(range_keys(ecosystem, item) for item in advisory["ranges"])
         self.advisories[aid] = advisory
         self.advisory_ids_by_ecosystem[ecosystem].add(aid)
         self.ranges_by_package[package][aid] = ranges
@@ -131,7 +117,7 @@ class State:
             self.advisory_history[aid].record(moment, advisory, ranges)
         for did, history in self.deployment_history.items():
             version = history.installed.get(package)
-            affected = version is not None and self.affected(version, ranges)
+            affected = covers(ranges, version)
             was_open = aid in self.open_by_deployment[did]
             if affected != was_open:
                 self.toggle(did, aid, self.receipt)
@@ -152,8 +138,7 @@ class State:
                 if day < self.receipt:
                     transitions = build_transitions(history.scans, self.advisory_history[aid], package)
                     self.replace_exposure(did, aid, transitions, day)
-                elif (after is not None and self.affected(after, ranges)) != (
-                        aid in self.open_by_deployment[did]):
+                elif covers(ranges, after) != (aid in self.open_by_deployment[did]):
                     self.toggle(did, aid, day)
 
     def toggle(self, did, aid, day):
@@ -178,30 +163,8 @@ class State:
         history = self.deployment_history[did]
         timeline = history.exposures[aid]
         advisory = self.advisory_history[aid]
-        acceptances = self.acceptances.periods(did, aid)
-        changes = {moment[0] for moment, _, _ in advisory.versions}
-        changes.update(day for day, _ in history.settings)
-        if advisory.exploited_day is not None:
-            changes.add(advisory.exploited_day)
-        for start, end in acceptances:
-            changes.update((start, end + 1))
-        contributions = []
-        transitions = timeline.transitions
-        for i in range(0, len(transitions), 2):
-            opened = transitions[i]
-            end = transitions[i + 1] if i + 1 < len(transitions) else None
-            if end == opened:
-                continue
-            starts = [opened, *sorted(day for day in changes if day > opened and (end is None or day < end))]
-            for start, stop in zip(starts, [*starts[1:], end]):
-                current = advisory.at(start)
-                severity = current["severity"]
-                flagged = advisory.exploited_at(start, self.receipt)
-                accepted = self.acceptances.until(did, aid, start) is not None
-                criticality = history.settings_at(start)["criticality"]
-                risk = 0 if accepted else severity * criticality * (10 if flagged else 1)
-                contributions.append(Segment(start, stop, opened + fix_period(severity), risk, flagged, accepted))
-        updated = tuple(contributions)
+        updated = exposure_segments(tuple(timeline.transitions), advisory.severity, history.criticality,
+                                    advisory.exploited_day, tuple(self.acceptances.periods(did, aid)))
         self.summaries.replace(self.receipt, timeline.contributions, updated)
         timeline.contributions = updated
 

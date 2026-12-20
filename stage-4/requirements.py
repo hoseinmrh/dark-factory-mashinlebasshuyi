@@ -1,4 +1,6 @@
 """Read canonical requirement bounds and trace installed dependency paths."""
+from functools import lru_cache
+
 from versions import version_key
 
 
@@ -10,6 +12,11 @@ def range_keys(ecosystem, bounds):
 
 def within(version, start, end):
     return (start is None or start <= version) and (end is None or version < end)
+
+
+@lru_cache(maxsize=32768)
+def covers(ranges, version):
+    return version is not None and any(within(version, *bounds) for bounds in ranges)
 
 
 def via_packages(installed, requirements):

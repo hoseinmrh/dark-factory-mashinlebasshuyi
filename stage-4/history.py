@@ -4,8 +4,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from heapq import merge
 
-from requirements import within
-from versions import version_key
+from requirements import covers
 
 
 @dataclass(slots=True)
@@ -32,11 +31,15 @@ class ExposureHistory:
 class DeploymentHistory:
     def __init__(self, initial):
         self.settings = [(0, initial)]
+        self.criticality = ((0, initial["criticality"]),)
         self.scans = []
         self.exposures = {}
         self.installed = {}
 
     def record_settings(self, day, settings):
+        if self.criticality[-1][1] != settings["criticality"]:
+            previous = self.criticality[:-1] if self.criticality[-1][0] == day else self.criticality
+            self.criticality = (*previous, (day, settings["criticality"]))
         if self.settings[-1][0] == day:
             self.settings[-1] = day, settings
         else:
@@ -73,11 +76,16 @@ class DeploymentHistory:
 class AdvisoryHistory:
     def __init__(self, moment, advisory, ranges):
         self.versions = [(moment, advisory, ranges)]
+        self.severity = ((moment[0], advisory["severity"]),)
         self.exploit_receipt = None
         self.exploited_day = None
 
     def record(self, moment, advisory, ranges):
         self.versions.append((moment, advisory, ranges))
+        day, severity = moment[0], advisory["severity"]
+        if self.severity[-1][1] != severity:
+            previous = self.severity[:-1] if self.severity[-1][0] == day else self.severity
+            self.severity = (*previous, (day, severity))
 
     def at(self, day):
         index = bisect_right(self.versions, day, key=lambda version: version[0][0])
@@ -100,7 +108,7 @@ def build_transitions(scans, advisory, package):
             version = value
         else:
             ranges = value
-        now = version is not None and any(within(version, *bounds) for bounds in ranges)
+        now = covers(ranges, version)
         if exposed != now:
             transitions.append(day)
             exposed = now

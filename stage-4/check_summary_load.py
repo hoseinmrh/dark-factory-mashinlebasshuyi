@@ -11,7 +11,7 @@ from time import perf_counter
 from check_http import Fixture
 
 
-def load(fixture):
+def load(fixture, flag=True):
     call = fixture.call
     deployments = [{"deployment_id": f"d{i:03d}", "team_id": "t1",
                     "criticality": 5, "windows": list(range(7))} for i in range(300)]
@@ -32,9 +32,10 @@ def load(fixture):
         call("POST", f"/deployments/{deployment['deployment_id']}/scans", 200,
              {"day": 0, "packages": [{"package": "p0", "version": f"1.{i % 10}.0"}]},
              "scanner", f"scan-{i}", "scan")
-    for i in range(3):
-        call("POST", f"/advisories/a{i:03d}/exploited", 200, {"day": 179},
-             "feed", f"flag-{i}", "flag")
+    if flag:
+        for i in range(3):
+            call("POST", f"/advisories/a{i:03d}/exploited", 200, {"day": 179},
+                 "feed", f"flag-{i}", "flag")
 
 
 def concurrent_requests(port, key=None):
