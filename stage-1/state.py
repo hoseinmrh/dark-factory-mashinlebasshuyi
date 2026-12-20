@@ -49,6 +49,7 @@ def route(method, path):
 class State:
     def __init__(self, reset):
         self.day = 0
+        self.cached_summary = None
         self.callers = {}
         self.tokens = {}
         self.used_tokens = set()
@@ -175,7 +176,18 @@ class State:
             invalid("Duplicate query parameter")
         return values[0]
 
+    def accept(self, action, day, change):
+        change()
+        if day != self.day or action in ("advisory", "exploited", "scan", "change"):
+            self.cached_summary = None
+        self.day = day
+
     def summary(self):
+        if self.cached_summary is None:
+            self.cached_summary = self.compute_summary()
+        return self.cached_summary
+
+    def compute_summary(self):
         open_count = overdue = exploited = risk = 0
         advisory_weights = {
             aid: (a["severity"] * (10 if a["exploited_day"] is not None else 1),

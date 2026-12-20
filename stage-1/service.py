@@ -35,10 +35,9 @@ def outcome(state, action, target, body, restored_plan=None):
         return error.status, error.body, None
 
 
-def apply_event(state, event, change):
+def apply_event(state, action, event, change):
     if change is not None:
-        change()
-        state.day = event["body"]["day"]
+        state.accept(action, event["body"]["day"], change)
     state.responses[tuple(event["caller"]), event["key"]] = event
 
 
@@ -75,7 +74,7 @@ def restore(reset, events):
         status, response, change = outcome(state, action, target, body, saved)
         require(status == event["status"] and encode(response) == encode(event["response"]),
                 "Invalid journal response")
-        apply_event(state, event, change)
+        apply_event(state, action, event, change)
     return state
 
 
@@ -172,6 +171,6 @@ class Service:
         event = {"caller": list(caller), "key": key, "path": path, "body": body,
                  "status": status, "response": response}
         self.database.execute("INSERT INTO journal VALUES (?)", (encode(event),))
-        apply_event(state, event, change)
+        apply_event(state, action, event, change)
         self.events.append(event)
         return status, response

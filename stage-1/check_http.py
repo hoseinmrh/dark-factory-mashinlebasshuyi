@@ -71,8 +71,15 @@ def regression(fixture, with_planner):
     call("POST", scan_path, 200, scan, "scanner", "scan")
     advisory = {"advisory_id": "A1", "package": "alpha", "day": 3, "severity": 90,
                 "likelihood": 0, "ranges": [{"introduced": None, "fixed": "1.10.0"}]}
+    assert call("GET", "/summary", 200, token="ops")["risk"] == 0
     call("POST", "/advisories", 201, advisory, "feed", "advisory")
+    assert call("GET", "/summary", 200, token="ops")["risk"] == 270
     call("POST", "/advisories/A1/exploited", 200, {"day": 3}, "feed", "flag")
+    assert call("GET", "/summary", 200, token="ops")["risk"] == 2700
+    change_path = "/deployments/d1/changes"
+    call("POST", change_path, 200, {"day": 3, "criticality": 4}, "ops", "increase")
+    assert call("GET", "/summary", 200, token="ops")["risk"] == 3600
+    call("POST", change_path, 200, {"day": 3, "criticality": 3}, "ops", "restore")
     exposure = call("GET", "/exposures", 200, token="team")["exposures"][0]
     assert exposure == {"deployment_id": "d1", "advisory_id": "A1", "package": "alpha",
                         "version": "1.9.0", "opened_day": 3, "fix_by": 10,
@@ -80,6 +87,7 @@ def regression(fixture, with_planner):
     call("POST", "/tokens", 200, {"day": 10, "role": "feed", "token": "new-feed"}, "ops", "rotate")
     refusal = call("POST", "/releases", 409, dict(release, version="1.11.0"), "new-feed", "stale")
     assert refusal["error"]["code"] == "stale_time"
+    assert call("GET", "/summary", 200, token="ops")["day"] == 10
     assert call("GET", "/summary", 200, token="ops")["risk"] == 2700
     plan_body = {"day": 10, "slots": int(with_planner)}
     plan = call("POST", "/plans", 201, plan_body, "ops", "plan", "plan first")
@@ -105,6 +113,9 @@ def regression(fixture, with_planner):
     call("POST", scan_path, 200, dict(scan, day=13), "scanner", "reopen")
     reopened = call("GET", "/exposures", 200, token="team")["exposures"][0]
     assert reopened == dict(exposure, opened_day=13, fix_by=20)
+    assert call("GET", "/summary", 200, token="ops")["risk"] == 2700
+    call("POST", "/_test/reset", 204, reset)
+    assert call("GET", "/summary", 200, token="ops")["risk"] == 0
 
 
 if __name__ == "__main__":
