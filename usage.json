@@ -1,0 +1,24 @@
+{
+  "workspace": "C:\\Users\\AlirezaJahandoost\\Documents\\ChatGPT\\DF Relay14\\band-work\\relay14",
+  "sessions": 4,
+  "models": {
+    "gpt-6.2-sol": {
+      "input": 471097,
+      "cache_write": 0,
+      "cache_read": 82150844,
+      "output": 116627,
+      "first": "2026-12-20T12:10:14.018Z",
+      "last": "2026-12-20T14:14:02.401Z",
+      "sessions": 2
+    },
+    "gpt-6.3-astra": {
+      "input": 577299,
+      "cache_write": 0,
+      "cache_read": 62851484,
+      "output": 96542,
+      "first": "2026-12-20T12:11:07.610Z",
+      "last": "2026-12-20T14:14:06.635Z",
+      "sessions": 2
+    }
+  }
+}
